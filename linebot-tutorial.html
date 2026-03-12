@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LINE Bot 自動化工作流程設定</title>
+
+<!-- JetBrains Mono — 終端機風格字型 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================
+   CSS 自訂變數（主題）
+   修改這裡可以改變整體視覺
+   =========================================== */
+:root {
+    --bg-deep:    #060a0e;
+    --bg-primary: #0d1117;
+    --bg-panel:   #161b22;
+    --bg-border:  #21262d;
+    --bg-hover:   #1c2128;
+
+    --text-primary:   #e6edf3;
+    --text-secondary: #8b949e;
+    --text-dim:       #484f58;
+
+    --green:      #39d353;
+    --green-glow: rgba(57, 211, 83, 0.15);
+    --green-soft: rgba(57, 211, 83, 0.08);
+    --yellow:     #ffa657;
+    --red:        #ff7b72;
+    --blue:       #79c0ff;
+    --purple:     #d2a8ff;
+
+    --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+    /* Viewport-base typography — MUST use clamp() */
+    --title-size:    clamp(1.5rem, 5vw, 4rem);
+    --h2-size:       clamp(1.1rem, 3vw, 2rem);
+    --h3-size:       clamp(0.9rem, 2vw, 1.3rem);
+    --body-size:     clamp(0.7rem, 1.3vw, 1rem);
+    --small-size:    clamp(0.6rem, 0.9vw, 0.8rem);
+    --code-size:     clamp(0.65rem, 1.1vw, 0.875rem);
+
+    --slide-padding: clamp(1rem, 3.5vw, 3rem);
+    --content-gap:   clamp(0.5rem, 1.5vw, 1.5rem);
+    --element-gap:   clamp(0.3rem, 0.8vw, 0.75rem);
+}
+
+/* ===========================================
+   VIEWPORT-BASE.CSS（強制嵌入，確保每張投影片填滿視窗）
+   =========================================== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+    height: 100%;
+    overflow-x: hidden;
+    background: var(--bg-deep);
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+}
+
+html {
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+}
+
+.slide {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: var(--bg-primary);
+}
+
+.slide-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-height: 100%;
+    overflow: hidden;
+    padding: var(--slide-padding);
+}
+
+/* 卡片與容器 */
+.card, .container, .content-box {
+    max-width: min(90vw, 1000px);
+    max-height: min(80vh, 700px);
+}
+
+/* 列表自動縮放 */
+.bullet-list { gap: clamp(0.4rem, 1vh, 1rem); }
+.bullet-list li { font-size: var(--body-size); line-height: 1.5; }
+
+/* 格線 */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: clamp(0.5rem, 1.5vw, 1rem);
+}
+
+/* 圖片約束 */
+img, .image-container {
+    max-width: 100%;
+    max-height: min(50vh, 400px);
+    object-fit: contain;
+}
+
+/* 短螢幕適配 */
+@media (max-height: 700px) {
+    :root {
+        --slide-padding: clamp(0.75rem, 2.5vw, 1.5rem);
+        --content-gap:   clamp(0.3rem, 1vw, 0.75rem);
+        --title-size:    clamp(1.2rem, 4vw, 2.5rem);
+        --h2-size:       clamp(1rem, 2.5vw, 1.5rem);
+    }
+}
+@media (max-height: 600px) {
+    :root {
+        --slide-padding: clamp(0.5rem, 2vw, 1rem);
+        --content-gap:   clamp(0.25rem, 0.8vw, 0.5rem);
+        --body-size:     clamp(0.65rem, 1.1vw, 0.85rem);
+    }
+    .nav-dots, .decorative { display: none; }
+}
+@media (max-height: 500px) {
+    :root {
+        --slide-padding: clamp(0.4rem, 1.5vw, 0.75rem);
+        --title-size:    clamp(1rem, 3.5vw, 1.5rem);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+    html { scroll-behavior: auto; }
+}
+
+/* ===========================================
+   終端機主題通用元件
+   =========================================== */
+
+/* 終端機標題列（每張投影片頂部） */
+.terminal-bar {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--bg-border);
+    padding: clamp(6px, 1vh, 10px) clamp(12px, 2vw, 20px);
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, 1vw, 10px);
+    flex-shrink: 0;
+    height: clamp(32px, 5vh, 44px);
+}
+.terminal-dots { display: flex; gap: 6px; }
+.dot { width: clamp(8px,1.2vw,12px); height: clamp(8px,1.2vw,12px); border-radius: 50%; }
+.terminal-title {
+    font-size: var(--small-size);
+    color: var(--text-secondary);
+    letter-spacing: 0.05em;
+    flex: 1;
+}
+.terminal-slide-num {
+    font-size: var(--small-size);
+    color: var(--text-dim);
+}
+
+/* 狀態列（每張投影片底部） */
+.status-bar {
+    background: var(--green);
+    padding: clamp(3px, 0.5vh, 5px) clamp(12px, 2vw, 20px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+    height: clamp(20px, 3vh, 28px);
+}
+.status-bar span {
+    font-size: clamp(8px, 0.9vw, 11px);
+    font-weight: 700;
+    color: var(--bg-primary);
+    letter-spacing: 0.1em;
+}
+
+/* 命令提示符號 */
+.prompt-line {
+    display: flex;
+    gap: clamp(6px, 1vw, 10px);
+    align-items: flex-start;
+    font-size: var(--code-size);
+    line-height: 1.7;
+}
+.symbol { color: var(--green); flex-shrink: 0; }
+.symbol.warn  { color: var(--yellow); }
+.symbol.error { color: var(--red); }
+.symbol.info  { color: var(--blue); }
+.prompt-text { color: var(--text-primary); }
+.prompt-dim  { color: var(--text-secondary); }
+.prompt-green { color: var(--green); }
+.prompt-yellow { color: var(--yellow); }
+.prompt-red { color: var(--red); }
+.prompt-blue { color: var(--blue); }
+.prompt-purple { color: var(--purple); }
+
+/* 閃爍游標 */
+.cursor {
+    display: inline-block;
+    width: clamp(6px, 0.8vw, 9px);
+    height: clamp(12px, 1.5vw, 16px);
+    background: var(--green);
+    animation: blink 1.1s step-end infinite;
+    vertical-align: middle;
+    margin-left: 2px;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* 徽章/標籤 */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border: 1px solid;
+    border-radius: 3px;
+    font-size: var(--small-size);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    width: fit-content;
+}
+.badge-green  { border-color: rgba(57,211,83,0.4);  color: var(--green);  background: var(--green-soft); }
+.badge-yellow { border-color: rgba(255,166,87,0.4); color: var(--yellow); background: rgba(255,166,87,0.08); }
+.badge-blue   { border-color: rgba(121,192,255,0.4); color: var(--blue);  background: rgba(121,192,255,0.08); }
+.badge-red    { border-color: rgba(255,123,114,0.4); color: var(--red);   background: rgba(255,123,114,0.08); }
+
+/* 程式碼區塊 */
+.code-block {
+    background: var(--bg-panel);
+    border: 1px solid var(--bg-border);
+    border-left: 3px solid var(--green);
+    border-radius: 0 6px 6px 0;
+    padding: clamp(8px, 1.5vh, 14px) clamp(10px, 1.5vw, 16px);
+    font-size: var(--code-size);
+    line-height: 1.7;
+    overflow: hidden;
+}
+
+/* 警告框 */
+.warning-box {
+    background: rgba(255,166,87,0.08);
+    border: 1px solid rgba(255,166,87,0.3);
+    border-left: 3px solid var(--yellow);
+    border-radius: 0 6px 6px 0;
+    padding: clamp(8px, 1.5vh, 12px) clamp(10px, 1.5vw, 16px);
+    font-size: var(--code-size);
+    line-height: 1.65;
+}
+
+/* 分隔線 */
+.divider {
+    border: none;
+    border-top: 1px solid var(--bg-border);
+    margin: clamp(8px, 1.5vh, 16px) 0;
+}
+
+/* 進入動畫 */
+.reveal {
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.55s var(--ease-out-expo),
+                transform 0.55s var(--ease-out-expo);
+}
+.slide.visible .reveal { opacity: 1; transform: translateY(0); }
+.slide.visible .reveal:nth-child(1) { transition-delay: 0.05s; }
+.slide.visible .reveal:nth-child(2) { transition-delay: 0.12s; }
+.slide.visible .reveal:nth-child(3) { transition-delay: 0.19s; }
+.slide.visible .reveal:nth-child(4) { transition-delay: 0.26s; }
+.slide.visible .reveal:nth-child(5) { transition-delay: 0.33s; }
+.slide.visible .reveal:nth-child(6) { transition-delay: 0.40s; }
+.slide.visible .reveal:nth-child(7) { transition-delay: 0.47s; }
+.slide.visible .reveal:nth-child(8) { transition-delay: 0.54s; }
+
+.reveal-left {
+    opacity: 0;
+    transform: translateX(-30px);
+    transition: opacity 0.55s var(--ease-out-expo), transform 0.55s var(--ease-out-expo);
+}
+.slide.visible .reveal-left { opacity: 1; transform: translateX(0); }
+
+/* 網格背景 */
+.grid-bg {
+    position: absolute; inset: 0;
+    background-image:
+        linear-gradient(rgba(57,211,83,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(57,211,83,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+}
+
+/* 掃描線動畫 */
+.scanline {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.03) 2px,
+        rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* 進度條 */
+.progress-bar {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    transition: width 0.3s ease;
+    z-index: 1000;
+    width: 0%;
+}
+
+/* 導覽圓點 */
+.nav-dots {
+    position: fixed;
+    right: clamp(12px, 2vw, 20px);
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 999;
+}
+.nav-dot {
+    width: clamp(5px, 0.7vw, 7px);
+    height: clamp(5px, 0.7vw, 7px);
+    border-radius: 50%;
+    background: var(--bg-border);
+    border: 1px solid var(--text-dim);
+    cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+.nav-dot.active {
+    background: var(--green);
+    border-color: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    transform: scale(1.3);
+}
+.nav-dot:hover { background: var(--text-secondary); }
+
+/* ==========================================
+   行內編輯
+   ========================================== */
+.edit-hotzone {
+    position: fixed; top: 0; left: 0;
+    width: 80px; height: 80px;
+    z-index: 10000;
+    cursor: pointer;
+}
+.edit-toggle {
+    position: fixed; top: 14px; left: 14px;
+    background: var(--bg-panel);
+    border: 1px solid var(--green);
+    color: var(--green);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    z-index: 10001;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+    letter-spacing: 0.08em;
+}
+.edit-toggle.show, .edit-toggle.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+.edit-toggle.active {
+    background: var(--green);
+    color: var(--bg-primary);
+}
+[contenteditable="true"] {
+    outline: 1px dashed rgba(57,211,83,0.5);
+    border-radius: 2px;
+    cursor: text;
+}
+
+/* ==========================================
+   各投影片版型
+   ========================================== */
+
+/* --- Slide 1: 封面 --- */
+#s1 .main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1;
+    overflow: hidden;
+}
+#s1 .left {
+    padding: var(--slide-padding);
+    display: flex; flex-direction: column; justify-content: center; gap: var(--content-gap);
+    border-right: 1px solid var(--bg-border);
+}
+#s1 .right {
+    padding: var(--slide-padding);
+    display: flex; flex-direction: column; justify-content: center; gap: var(--element-gap);
+}
+#s1 h1 {
+    font-size: var(--title-size);
+    font-weight: 700;
+    line-height: 1.05;
+    color: var(--text-primary);
+}
+#s1 h1 span { color: var(--green); }
+#s1 .sub { font-size: var(--body-size); color: var(--text-secondary); line-height: 1.65; max-width: 380px; }
+
+/* --- 大標題投影片（第X步標題用） */
+.section-header {
+    display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+    gap: var(--content-gap);
+    padding: var(--slide-padding);
+    flex: 1;
+    overflow: hidden;
+}
+.section-num {
+    font-size: clamp(3rem, 10vw, 9rem);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--bg-border);
+    position: relative;
+}
+.section-num::after {
+    content: attr(data-label);
+    position: absolute;
+    bottom: -0.15em; right: 0;
+    font-size: 0.2em;
+    color: var(--green);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+}
+
+/* --- 兩欄版型（詳細步驟用） */
+.two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1;
+    overflow: hidden;
+}
+.two-col .col {
+    padding: var(--slide-padding);
+    display: flex; flex-direction: column; gap: var(--element-gap);
+    overflow: hidden;
+}
+.two-col .col:first-child { border-right: 1px solid var(--bg-border); }
+
+/* --- 全寬版型 */
+.full-pad {
+    padding: var(--slide-padding);
+    flex: 1;
+    display: flex; flex-direction: column; gap: var(--content-gap);
+    overflow: hidden;
+}
+
+/* 步驟標題 */
+.slide-heading {
+    font-size: var(--h2-size);
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.slide-heading span { color: var(--green); }
+.slide-heading small {
+    font-size: var(--small-size);
+    color: var(--text-secondary);
+    font-weight: 400;
+    display: block;
+    margin-top: 3px;
+    letter-spacing: 0.05em;
+}
+
+/* URL 標籤 */
+.url-label {
+    font-size: var(--small-size);
+    color: var(--blue);
+    padding: 3px 0;
+    display: flex; align-items: center; gap: 6px;
+}
+.url-label::before { content: '🔗'; font-size: 0.9em; }
+
+/* 步驟清單 */
+.step-list {
+    display: flex; flex-direction: column;
+    gap: clamp(3px, 0.7vh, 8px);
+    overflow: hidden;
+}
+.step-item {
+    display: flex; align-items: flex-start; gap: clamp(8px, 1.2vw, 14px);
+    font-size: var(--code-size);
+    line-height: 1.5;
+}
+.step-n {
+    font-size: clamp(0.6rem, 0.9vw, 0.75rem);
+    color: var(--green);
+    opacity: 0.6;
+    min-width: clamp(16px, 2vw, 22px);
+    padding-top: 2px;
+    flex-shrink: 0;
+}
+.step-text { color: var(--text-secondary); }
+.step-text strong { color: var(--text-primary); font-weight: 500; }
+.step-text .hl-green  { color: var(--green); }
+.step-text .hl-yellow { color: var(--yellow); }
+.step-text .hl-blue   { color: var(--blue); }
+.step-text .hl-red    { color: var(--red); }
+.step-text .hl-purple { color: var(--purple); }
+
+/* 帳號卡 */
+.account-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(6px, 1.2vh, 12px);
+    overflow: hidden;
+}
+.account-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--bg-border);
+    border-radius: 6px;
+    padding: clamp(8px, 1.5vh, 14px) clamp(10px, 1.5vw, 16px);
+    display: flex; flex-direction: column; gap: 5px;
+}
+.account-card.active { border-color: rgba(57,211,83,0.4); }
+.account-name {
+    font-size: var(--body-size);
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.account-purpose { font-size: var(--small-size); color: var(--text-secondary); line-height: 1.4; }
+
+/* API 概覽格 */
+.api-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(6px, 1.2vh, 10px);
+    overflow: hidden;
+}
+.api-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--bg-border);
+    border-radius: 6px;
+    padding: clamp(8px, 1.5vh, 12px) clamp(10px, 1.5vw, 14px);
+    display: flex; flex-direction: column; gap: 4px;
+}
+.api-card.green-border { border-left: 3px solid var(--green); }
+.api-card.yellow-border { border-left: 3px solid var(--yellow); }
+.api-name { font-size: var(--body-size); font-weight: 700; color: var(--text-primary); }
+.api-note { font-size: var(--small-size); color: var(--text-secondary); line-height: 1.4; }
+
+/* 課程大綱步驟條 */
+.agenda-list { display: flex; flex-direction: column; gap: clamp(6px, 1.2vh, 12px); overflow: hidden; }
+.agenda-item {
+    display: flex; align-items: center; gap: clamp(12px, 2vw, 20px);
+    background: var(--bg-panel);
+    border: 1px solid var(--bg-border);
+    border-radius: 6px;
+    padding: clamp(8px, 1.5vh, 14px) clamp(12px, 2vw, 18px);
+}
+.agenda-num {
+    font-size: clamp(1.1rem, 2.5vw, 2rem);
+    font-weight: 700;
+    color: var(--bg-border);
+    min-width: clamp(28px, 3.5vw, 44px);
+    line-height: 1;
+}
+.agenda-num.active { color: var(--green); }
+.agenda-info h3 { font-size: var(--body-size); font-weight: 700; color: var(--text-primary); }
+.agenda-info p  { font-size: var(--small-size); color: var(--text-secondary); margin-top: 2px; }
+
+/* 配置變數表格 */
+.var-table { display: flex; flex-direction: column; gap: clamp(4px, 0.8vh, 8px); overflow: hidden; }
+.var-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: clamp(8px, 1.5vw, 16px);
+    align-items: baseline;
+    font-size: var(--code-size);
+    line-height: 1.5;
+}
+.var-name { color: var(--purple); font-weight: 500; white-space: nowrap; }
+.var-desc { color: var(--text-secondary); }
+.var-desc strong { color: var(--text-primary); font-weight: 400; }
+
+/* 完成投影片 */
+#s18 .content-center {
+    flex: 1;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; gap: var(--content-gap);
+    padding: var(--slide-padding);
+    overflow: hidden;
+}
+#s18 .big-check {
+    font-size: clamp(3rem, 8vw, 6rem);
+    line-height: 1;
+    color: var(--green);
+    text-shadow: 0 0 40px var(--green-glow);
+    animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+/* 引言框 */
+.quote-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--bg-border);
+    border-left: 3px solid var(--green);
+    border-radius: 0 8px 8px 0;
+    padding: clamp(12px, 2vh, 20px) clamp(16px, 2.5vw, 24px);
+    max-width: min(90%, 640px);
+    overflow: hidden;
+}
+.quote-text {
+    font-size: var(--body-size);
+    color: var(--text-primary);
+    line-height: 1.75;
+    font-style: italic;
+}
+.quote-text span { color: var(--green); font-style: normal; font-weight: 700; }
+
+</style>
+</head>
+<body>
+
+<!-- 進度條 -->
+<div class="progress-bar" id="progressBar"></div>
+
+<!-- 導覽圓點（由 JS 生成） -->
+<nav class="nav-dots" id="navDots" aria-label="投影片導覽"></nav>
+
+<!-- 行內編輯觸發區 -->
+<div class="edit-hotzone" id="editHotzone" title="按 E 或滑鼠移到左上角開啟編輯模式"></div>
+<button class="edit-toggle" id="editToggle">✏ EDIT</button>
+
+
+<!-- ======================================================
+     SLIDE 1 — 封面
+     ====================================================== -->
+<section class="slide visible" id="s1">
+    <div class="scanline"></div>
+    <div class="grid-bg"></div>
+    <div class="terminal-bar">
+        <div class="terminal-dots">
+            <div class="dot" style="background:#ff5f57"></div>
+            <div class="dot" style="background:#febc2e"></div>
+            <div class="dot" style="background:#28c840"></div>
+        </div>
+        <span class="terminal-title">linebot-setup.sh — bash</span>
+        <span class="terminal-slide-num">01 / 18</span>
+    </div>
+    <div class="main" style="position:relative;z-index:2;">
+        <div class="left">
+            <div class="badge badge-green reveal">◈ TUTORIAL GUIDE</div>
+            <h1 class="reveal">LINE Bot<br><span>自動化</span><br>工作流程</h1>
+            <p class="sub reveal">從申請帳號到機器人上線，完整四步驟設定教學。</p>
+            <div class="reveal">
+                <div class="prompt-line">
+                    <span class="symbol">$</span>
+                    <span class="prompt-text">./setup.sh --mode <span class="prompt-green">tutorial</span><span class="cursor"></span></span>
+                </div>
+            </div>
+        </div>
+        <div class="right">
+            <div class="prompt-line reveal"><span class="symbol">→</span><span class="prompt-green">✓ 備工作</span><span class="prompt-dim" style="margin-left:8px">準備四個帳號</span></div>
+            <div class="prompt-line reveal"><span class="symbol">→</span><span class="prompt-blue">! Step 1</span><span class="prompt-dim" style="margin-left:8px">申請 API 金鑰（三把鑰匙）</span></div>
+            <div class="prompt-line reveal"><span class="symbol">→</span><span class="prompt-blue">! Step 2</span><span class="prompt-dim" style="margin-left:8px">建立 Google Apps Script 程式</span></div>
+            <div class="prompt-line reveal"><span class="symbol">→</span><span class="prompt-blue">! Step 3</span><span class="prompt-dim" style="margin-left:8px">部署 Web App + 連線 Webhook</span></div>
+            <div class="prompt-line reveal"><span class="symbol">→</span><span class="prompt-blue">! Step 4</span><span class="prompt-dim" style="margin-left:8px">LINE OA 後台最後設定</span></div>
+            <hr class="divider" style="margin-top:clamp(8px,2vh,20px)">
+            <div class="prompt-line reveal">
+                <span class="symbol warn">⚠</span>
+                <span class="prompt-yellow">付費項目：OpenAI API $5 USD（約台幣 160 元，可用一年以上）</span>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar">
+        <span>LINE BOT SETUP GUIDE v1.0</span>
+        <span>READY · 18 SLIDES</span>
+    </div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 2 — 課程大綱
+     ====================================================== -->
+<section class="slide visible" id="s2">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">今天的課程大綱</span>
+        <span class="terminal-slide-num">02 / 18</span>
+    </div>
+    <div class="full-pad">
+        <div class="slide-heading reveal">今天的課程 <small>// agenda.md</small></div>
+        <div class="agenda-list">
+            <div class="agenda-item reveal">
+                <div class="agenda-num active">00</div>
+                <div class="agenda-info"><h3>準備工作</h3><p>建立四個帳號：Google · LINE · Notion · OpenAI</p></div>
+                <div style="margin-left:auto"><div class="badge badge-green">免費</div></div>
+            </div>
+            <div class="agenda-item reveal">
+                <div class="agenda-num">01</div>
+                <div class="agenda-info"><h3>申請 API 金鑰</h3><p>拿到三把鑰匙：LINE Messaging · Google Gemini · Notion</p></div>
+                <div style="margin-left:auto"><div class="badge badge-green">免費</div></div>
+            </div>
+            <div class="agenda-item reveal">
+                <div class="agenda-num">02</div>
+                <div class="agenda-info"><h3>建立核心程式</h3><p>Google Apps Script — 中央廚房</p></div>
+                <div style="margin-left:auto"><div class="badge badge-green">免費</div></div>
+            </div>
+            <div class="agenda-item reveal">
+                <div class="agenda-num">03</div>
+                <div class="agenda-info"><h3>部署與連線</h3><p>讓機器人活起來 + Webhook 設定</p></div>
+                <div style="margin-left:auto"><div class="badge badge-green">免費</div></div>
+            </div>
+            <div class="agenda-item reveal">
+                <div class="agenda-num">04</div>
+                <div class="agenda-info"><h3>LINE OA 最後設定</h3><p>關掉官方廢話，讓機器人獨立回應</p></div>
+                <div style="margin-left:auto"><div class="badge badge-green">免費</div></div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>AGENDA</span><span>5 SECTIONS</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 3 — 準備工作：帳號清單
+     ====================================================== -->
+<section class="slide visible" id="s3">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">prerequisites.txt</span>
+        <span class="terminal-slide-num">03 / 18</span>
+    </div>
+    <div class="full-pad">
+        <div class="slide-heading reveal">備工作：五大拼圖 <small>// 大部分免費</small></div>
+        <div class="account-grid" style="flex:1;align-content:start;">
+            <div class="account-card active reveal">
+                <div class="account-name" style="color:var(--green)">① Google 帳號</div>
+                <div class="account-purpose">用來寫程式<br>Google Apps Script (GAS)</div>
+                <div class="badge badge-green" style="margin-top:4px">免費</div>
+            </div>
+            <div class="account-card active reveal">
+                <div class="account-name" style="color:var(--green)">② LINE 帳號</div>
+                <div class="account-purpose">用來申請機器人<br>LINE Messaging API</div>
+                <div class="badge badge-green" style="margin-top:4px">免費</div>
+            </div>
+            <div class="account-card active reveal">
+                <div class="account-name" style="color:var(--green)">③ Notion 帳號</div>
+                <div class="account-purpose">用來當資料庫<br>儲存任務、CRM 等資料</div>
+                <div class="badge badge-green" style="margin-top:4px">免費</div>
+            </div>
+            <div class="account-card reveal" style="border-color:rgba(255,166,87,0.4)">
+                <div class="account-name" style="color:var(--yellow)">④ OpenAI 帳號</div>
+                <div class="account-purpose">備用 AI 大腦<br>儲值 5 USD（約台幣 160 元）</div>
+                <div class="badge badge-yellow" style="margin-top:4px">付費 $5 USD</div>
+            </div>
+        </div>
+        <div class="warning-box reveal">
+            <span class="prompt-yellow">⚠ 注意：</span><span class="prompt-dim"> OpenAI 用量不大，$5 通常可以用超過一年，非常划算。</span>
+        </div>
+    </div>
+    <div class="status-bar"><span>PREREQUISITES</span><span>STEP 0 / 4</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 4 — 第一步大標題
+     ====================================================== -->
+<section class="slide visible" id="s4">
+    <div class="grid-bg"></div>
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">step-01 — 申請 API 金鑰</span>
+        <span class="terminal-slide-num">04 / 18</span>
+    </div>
+    <div class="section-header" style="position:relative;z-index:2;">
+        <div class="section-num reveal" data-label="STEP">01</div>
+        <div class="slide-heading reveal" style="font-size:var(--title-size)">申請 API 金鑰<br><span style="color:var(--green)">取得三把鑰匙</span></div>
+        <p class="reveal" style="font-size:var(--body-size);color:var(--text-secondary);max-width:480px;line-height:1.7">這是最繁瑣的一步。請耐心地把以下三把（加一把備用）鑰匙拿到手，後面的步驟就輕鬆了。</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" class="reveal">
+            <div class="badge badge-green">LINE Messaging API</div>
+            <div class="badge badge-green">Google Gemini API</div>
+            <div class="badge badge-green">Notion Integration</div>
+            <div class="badge badge-yellow">OpenAI API（備用付費）</div>
+        </div>
+    </div>
+    <div class="status-bar"><span>STEP 1 — API KEYS</span><span>4 KEYS NEEDED</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 5 — LINE Messaging API
+     ====================================================== -->
+<section class="slide visible" id="s5">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">line-messaging-api.sh</span>
+        <span class="terminal-slide-num">05 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-green reveal">KEY 1 / 3</div>
+            <div class="slide-heading reveal">LINE Messaging API<small>機器人的大腦通道</small></div>
+            <div class="url-label reveal">developers.line.biz</div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">用 LINE 帳號登入</span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">建立 <strong>Provider</strong>（隨便取名，例如「公司名稱」）</span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">建立 <strong>Messaging API Channel</strong></span></div>
+                <div class="step-item"><span class="step-n">04.</span><span class="step-text">記下兩樣東西 👇</span></div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="slide-heading reveal" style="font-size:var(--h3-size)">需要記下的東西</div>
+            <div class="code-block reveal">
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # Basic Settings 分頁</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple"> Channel Secret</span></div>
+                <div class="prompt-line" style="margin-bottom:8px"><span class="symbol info"> </span><span class="prompt-dim"> 一串英數字混合的亂碼</span></div>
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # Messaging API 分頁</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple"> Channel Access Token</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> 按「Issue」發行，再複製</span></div>
+            </div>
+            <div class="warning-box reveal" style="margin-top:clamp(6px,1vh,12px)">
+                <span class="prompt-yellow">⚠ 小提醒：</span>
+                <span class="prompt-dim"> 這兩把鑰匙等等要貼進 GAS 設定，先存在記事本裡。</span>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>LINE MESSAGING API</span><span>KEY 1 COMPLETE</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 6 — Google Gemini API
+     ====================================================== -->
+<section class="slide visible" id="s6">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">gemini-api.sh</span>
+        <span class="terminal-slide-num">06 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-green reveal">KEY 2 / 3 — 免費</div>
+            <div class="slide-heading reveal">Google Gemini API<small>免費的 AI 寫信大腦</small></div>
+            <div class="url-label reveal">aistudio.google.com</div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">登入 Google 帳號</span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">點擊左上角的 <strong class="hl-blue">"Get API key"</strong></span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">點擊 <strong class="hl-blue">"Create API key"</strong></span></div>
+                <div class="step-item"><span class="step-n">04.</span><span class="step-text">複製並記下這串金鑰</span></div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="slide-heading reveal" style="font-size:var(--h3-size)">金鑰格式</div>
+            <div class="code-block reveal">
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple"> GEMINI_API_KEY</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-green"> AIzaSy</span><span class="prompt-dim">XXXXXXXXXXXXXXXXXXXXXXXX</span></div>
+                <div class="prompt-line" style="margin-top:8px"><span class="symbol">$</span><span class="prompt-dim"> # 以 AIzaSy 開頭</span></div>
+            </div>
+            <div class="code-block reveal" style="margin-top:clamp(6px,1vh,12px); border-left-color:var(--green)">
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 為什麼用 Gemini？</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> 完全免費</span><span class="prompt-dim">，不需要信用卡</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> 寫開發信、摘要、回覆</span><span class="prompt-dim">都夠用</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> OpenAI 是備用選項</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>GOOGLE GEMINI API</span><span>KEY 2 COMPLETE · FREE</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 7 — Notion Integration
+     ====================================================== -->
+<section class="slide visible" id="s7">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">notion-integration.sh</span>
+        <span class="terminal-slide-num">07 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-green reveal">KEY 3 / 3</div>
+            <div class="slide-heading reveal">Notion Integration<small>資料庫連線權限</small></div>
+            <div class="url-label reveal">notion.so/my-integrations</div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">點擊 <strong class="hl-blue">"New integration"</strong></span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">取名（例如：<span class="hl-green">LineBot_Connect</span>）</span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">記下 <strong class="hl-purple">Internal Integration Secret</strong></span></div>
+                <div class="step-item"><span class="step-n">04.</span><span class="step-text">完成超重要的連接動作 →</span></div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="warning-box reveal">
+                <div style="font-size:var(--body-size);color:var(--yellow);font-weight:700;margin-bottom:6px">⚠ 超重要動作！不做會抓不到資料</div>
+                <div class="step-list">
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">回到 Notion <strong>資料庫頁面</strong>（EDM 或 CRM）</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">點右上角「<strong>...</strong>」</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">選 <span class="hl-blue">Connect</span> → 選擇剛建立的機器人</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text"><strong class="hl-red">沒做這步，程式一定抓不到資料！</strong></span></div>
+                </div>
+            </div>
+            <div class="code-block reveal" style="margin-top:clamp(6px,1vh,10px)">
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple"> NOTION_API_KEY</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-green"> secret_</span><span class="prompt-dim">XXXXXXXXXXXXXXXXXXXXXXXX</span></div>
+                <div class="prompt-line" style="margin-top:4px"><span class="symbol">→</span><span class="prompt-purple"> NOTION_DB_ID</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> notion.so/ 後面那串亂碼</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>NOTION INTEGRATION</span><span>KEY 3 COMPLETE</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 8 — OpenAI API（付費備用）
+     ====================================================== -->
+<section class="slide visible" id="s8">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">openai-api.sh — optional</span>
+        <span class="terminal-slide-num">08 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-yellow reveal">OPTIONAL · 付費 $5 USD</div>
+            <div class="slide-heading reveal">OpenAI API<small>備用付費 AI</small></div>
+            <div class="url-label reveal">platform.openai.com</div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">進入 <strong>Settings</strong> → <strong>Billing</strong></span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">點 <span class="hl-blue">Add to credit balance</span></span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">刷卡儲值 <strong class="hl-yellow">$5 USD（約台幣 160 元）</strong></span></div>
+                <div class="step-item"><span class="step-n">04.</span><span class="step-text">進入 <strong>API Keys</strong>，產生一把備用鑰匙</span></div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="code-block reveal">
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 划算在哪裡？</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> 用量不大，$5 通常可以用</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-green"> 超過一年都不會過期</span></div>
+                <hr class="divider">
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple"> OPENAI_API_KEY</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-green"> sk-</span><span class="prompt-dim">XXXXXXXXXXXXXXXXXXXXXXXX</span></div>
+            </div>
+            <div class="code-block reveal" style="margin-top:clamp(6px,1vh,10px); border-left-color:var(--text-dim)">
+                <div class="prompt-line"><span class="symbol warn">⚠</span><span class="prompt-dim"> 主要用 Gemini（免費）</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> OpenAI 作為備用選項</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> 不一定每位同事都需要</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>OPENAI API — OPTIONAL</span><span>ALL KEYS READY ✓</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 9 — 第二步大標題
+     ====================================================== -->
+<section class="slide visible" id="s9">
+    <div class="grid-bg"></div>
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">step-02 — 建立核心程式</span>
+        <span class="terminal-slide-num">09 / 18</span>
+    </div>
+    <div class="section-header" style="position:relative;z-index:2;">
+        <div class="section-num reveal" data-label="STEP">02</div>
+        <div class="slide-heading reveal" style="font-size:var(--title-size)">建立核心程式<br><span style="color:var(--green)">Google Apps Script</span></div>
+        <p class="reveal" style="font-size:var(--body-size);color:var(--text-secondary);max-width:500px;line-height:1.7">這就是我們的「中央廚房」。把剛剛申請的所有 API 金鑰全部串起來，讓機器人知道要做什麼。</p>
+        <div class="code-block reveal" style="max-width:420px">
+            <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> cd </span><span class="prompt-green">script.google.com</span></div>
+            <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 三個設定步驟：</span></div>
+            <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> 1. 開啟新專案</span></div>
+            <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> 2. 設定環境變數（藏鑰匙）</span></div>
+            <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> 3. 貼上程式碼</span></div>
+        </div>
+    </div>
+    <div class="status-bar"><span>STEP 2 — GOOGLE APPS SCRIPT</span><span>3 SUB-STEPS</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 10 — 開啟 GAS 專案
+     ====================================================== -->
+<section class="slide visible" id="s10">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">gas-setup.sh — Step 2-1</span>
+        <span class="terminal-slide-num">10 / 18</span>
+    </div>
+    <div class="full-pad">
+        <div class="slide-heading reveal">開啟 GAS 專案 <small>// 2-1 of 3</small></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1.5vw,16px);flex:1;overflow:hidden;">
+            <div style="display:flex;flex-direction:column;gap:var(--element-gap);overflow:hidden;">
+                <div class="code-block reveal">
+                    <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 開啟網址</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> script.google.com</span></div>
+                    <hr class="divider">
+                    <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 建立新專案</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-blue"> 點擊左上角「新專案」</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 建議命名：LineBot_V18</span></div>
+                </div>
+                <div class="warning-box reveal">
+                    <div class="prompt-dim">💡 <span style="color:var(--text-primary)">記得用與 Notion 同一個 Google 帳號登入</span>，這樣權限比較不會出問題。</div>
+                </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:var(--element-gap);overflow:hidden;">
+                <div class="slide-heading reveal" style="font-size:var(--h3-size)">GAS 介面說明</div>
+                <div class="step-list reveal">
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text"><strong>編輯器區</strong>：貼程式碼的地方</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text"><strong>左側齒輪</strong>：專案設定（設定環境變數）</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text"><strong>右上「部署」按鈕</strong>：讓程式上線用</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text"><strong>儲存</strong>：Ctrl+S 或右上儲存圖示</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>GOOGLE APPS SCRIPT</span><span>STEP 2-1</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 11 — 設定環境變數
+     ====================================================== -->
+<section class="slide visible" id="s11">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">gas-env-vars.sh — Step 2-2</span>
+        <span class="terminal-slide-num">11 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-blue reveal">STEP 2-2 / 3</div>
+            <div class="slide-heading reveal">設定環境變數<small>把鑰匙藏到安全的地方</small></div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">點擊左側 <strong class="hl-blue">齒輪圖示（專案設定）</strong></span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">拉到最下面 <strong>"指令碼屬性 (Script Properties)"</strong></span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">新增以下 4 個屬性</span></div>
+            </div>
+            <div class="warning-box reveal" style="margin-top:clamp(4px,1vh,8px)">
+                <span class="prompt-dim">💡 這樣鑰匙就不會出現在程式碼裡，安全！</span>
+            </div>
+        </div>
+        <div class="col">
+            <div class="slide-heading reveal" style="font-size:var(--h3-size)">需要新增的屬性</div>
+            <div class="code-block reveal" style="flex:1;overflow:hidden;">
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 屬性名稱 → 貼入的值</span></div>
+                <hr class="divider">
+                <div class="var-table">
+                    <div class="var-row">
+                        <span class="var-name">LINE_CHANNEL_ACCESS_TOKEN</span>
+                        <span class="var-desc"><strong>LINE</strong> Channel Access Token</span>
+                    </div>
+                    <div class="var-row">
+                        <span class="var-name">LINE_CHANNEL_SECRET</span>
+                        <span class="var-desc"><strong>LINE</strong> Channel Secret</span>
+                    </div>
+                    <div class="var-row">
+                        <span class="var-name">GEMINI_API_KEY</span>
+                        <span class="var-desc"><strong>Google AI Studio</strong> 金鑰</span>
+                    </div>
+                    <div class="var-row">
+                        <span class="var-name">NOTION_API_KEY</span>
+                        <span class="var-desc"><strong>Notion</strong> Integration Secret</span>
+                    </div>
+                    <div class="var-row">
+                        <span class="var-name">NOTION_DB_ID</span>
+                        <span class="var-desc"><strong>Notion</strong> 資料庫 URL 後段亂碼</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>SCRIPT PROPERTIES</span><span>STEP 2-2 · 5 VARS</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 12 — 貼上程式碼
+     ====================================================== -->
+<section class="slide visible" id="s12">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">paste-code.sh — Step 2-3</span>
+        <span class="terminal-slide-num">12 / 18</span>
+    </div>
+    <div class="full-pad">
+        <div class="slide-heading reveal">貼上程式碼 <small>// 2-3 of 3 · 最簡單的一步</small></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1.5vw,16px);flex:1;overflow:hidden;">
+            <div style="display:flex;flex-direction:column;gap:var(--element-gap);overflow:hidden;">
+                <div class="code-block reveal">
+                    <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 操作步驟</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 1. 向管理員索取 <span class="prompt-green">V18.00</span> 程式碼</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 2. 在 GAS 編輯器全選舊內容</span></div>
+                    <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim">    Ctrl+A → Delete</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 3. 貼上新程式碼（Ctrl+V）</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 4. 儲存（Ctrl+S）</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> ✓ 程式碼準備完成</span></div>
+                </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:var(--element-gap);overflow:hidden;">
+                <div class="slide-heading reveal" style="font-size:var(--h3-size)">這個程式碼做了什麼？</div>
+                <div class="step-list reveal">
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">接收 LINE 傳來的訊息</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">判斷指令類型（任務 / 報修 / 報價…）</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">呼叫 Gemini AI 生成回覆</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">把資料寫入 Notion 資料庫</span></div>
+                    <div class="step-item"><span class="step-n">→</span><span class="step-text">回傳結果給 LINE</span></div>
+                </div>
+                <div class="code-block reveal" style="margin-top:auto">
+                    <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 目前版本</span></div>
+                    <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> V18.00</span><span class="prompt-dim"> — stable</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>CODE PASTED</span><span>STEP 2-3 DONE ✓</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 13 — 第三步大標題
+     ====================================================== -->
+<section class="slide visible" id="s13">
+    <div class="grid-bg"></div>
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">step-03 — 部署與連線</span>
+        <span class="terminal-slide-num">13 / 18</span>
+    </div>
+    <div class="section-header" style="position:relative;z-index:2;">
+        <div class="section-num reveal" data-label="STEP">03</div>
+        <div class="slide-heading reveal" style="font-size:var(--title-size)">部署與連線<br><span style="color:var(--green)">讓機器人活起來</span></div>
+        <p class="reveal" style="font-size:var(--body-size);color:var(--text-secondary);max-width:520px;line-height:1.7">
+            把程式部署成一個網頁應用程式，然後把網址填到 LINE，LINE 就知道有訊息時要叫誰來處理了。
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" class="reveal">
+            <div class="badge badge-blue">部署 Web App</div>
+            <div class="badge badge-blue">複製 Webhook URL</div>
+            <div class="badge badge-blue">回填 LINE 後台</div>
+        </div>
+    </div>
+    <div class="status-bar"><span>STEP 3 — DEPLOY</span><span>2 SUB-STEPS</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 14 — 部署 Web App
+     ====================================================== -->
+<section class="slide visible" id="s14">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">deploy-webapp.sh — Step 3-1</span>
+        <span class="terminal-slide-num">14 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-blue reveal">STEP 3-1 · 部署</div>
+            <div class="slide-heading reveal">部署 Web App<small>在 GAS 右上角操作</small></div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">按右上角 <strong class="hl-blue">「部署」</strong> →「新增部署」</span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">類型選 <strong>「網頁應用程式 (Web App)」</strong></span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">執行身分：<strong class="hl-green">「我 (Me)」</strong></span></div>
+                <div class="step-item"><span class="step-n">04.</span><span class="step-text">誰可以存取：<strong class="hl-green">「任何人 (Anyone)」</strong></span></div>
+                <div class="step-item"><span class="step-n">05.</span><span class="step-text">按下部署，複製網址</span></div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="code-block reveal">
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 部署完成後會拿到一串網址：</span></div>
+                <hr class="divider">
+                <div class="prompt-line"><span class="prompt-green" style="font-size:var(--small-size);word-break:break-all">https://script.google.com/macros/s/</span></div>
+                <div class="prompt-line"><span class="prompt-purple" style="font-size:var(--small-size)">AKfycbXXXXXXXXXXXXXXXX</span></div>
+                <div class="prompt-line"><span class="prompt-green" style="font-size:var(--small-size)">/exec</span></div>
+            </div>
+            <div class="warning-box reveal" style="margin-top:clamp(6px,1vh,10px)">
+                <div style="color:var(--yellow);font-weight:700;margin-bottom:4px">⚠ 誰可以存取 = 「任何人」最重要！</div>
+                <div class="prompt-dim">選錯的話 LINE 會連不上，機器人不會回應。</div>
+            </div>
+            <div class="code-block reveal" style="margin-top:clamp(6px,1vh,10px)">
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 把這串 /exec 網址複製起來</span></div>
+                <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> 下一步要貼到 LINE 後台</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>DEPLOY WEB APP</span><span>STEP 3-1 · COPY URL</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 15 — 回填 LINE Webhook
+     ====================================================== -->
+<section class="slide visible" id="s15">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">webhook-connect.sh — Step 3-2</span>
+        <span class="terminal-slide-num">15 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-blue reveal">STEP 3-2 · 連線</div>
+            <div class="slide-heading reveal">回填 LINE Webhook<small>讓 LINE 知道要叫誰回應</small></div>
+            <div class="url-label reveal">developers.line.biz</div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">進入你的 <strong>Messaging API Channel</strong></span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">找到 <strong class="hl-blue">Webhook URL</strong> 欄位</span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">貼上剛剛複製的 <span class="hl-green">/exec</span> 網址</span></div>
+                <div class="step-item"><span class="step-n">04.</span><span class="step-text">按 <strong>Update</strong></span></div>
+                <div class="step-item"><span class="step-n">05.</span><span class="step-text">打開 <strong class="hl-green">Use Webhook</strong> 開關</span></div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="code-block reveal">
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 驗證連線</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 按一下 <span class="prompt-blue">Verify</span> 按鈕</span></div>
+                <hr class="divider">
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> 顯示 "Success" = 連線成功 ✓</span></div>
+                <div class="prompt-line"><span class="symbol error">→</span><span class="prompt-red"> 顯示錯誤 = 需要重新部署</span></div>
+            </div>
+            <div class="warning-box reveal" style="margin-top:clamp(6px,1vh,10px)">
+                <div style="color:var(--yellow);font-weight:700;margin-bottom:4px">常見問題排查</div>
+                <div class="step-list">
+                    <div class="step-item"><span class="step-n">?</span><span class="step-text">Verify 失敗 → 確認「任何人」權限</span></div>
+                    <div class="step-item"><span class="step-n">?</span><span class="step-text">回覆很慢 → GAS 冷啟動正常，等 2-3 秒</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>WEBHOOK CONNECTED</span><span>STEP 3-2 DONE ✓</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 16 — 第四步大標題
+     ====================================================== -->
+<section class="slide visible" id="s16">
+    <div class="grid-bg"></div>
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">step-04 — 最後的關鍵設定</span>
+        <span class="terminal-slide-num">16 / 18</span>
+    </div>
+    <div class="section-header" style="position:relative;z-index:2;">
+        <div class="section-num reveal" data-label="STEP">04</div>
+        <div class="slide-heading reveal" style="font-size:var(--title-size)">最後的關鍵設定<br><span style="color:var(--red)">關掉官方廢話</span></div>
+        <p class="reveal" style="font-size:var(--body-size);color:var(--text-secondary);max-width:540px;line-height:1.7">如果不做這步，機器人會一邊回你 AI 的話，一邊回傳系統預設的「謝謝你的訊息」。兩個一起出現，很煩！</p>
+        <div class="code-block reveal" style="max-width:400px">
+            <div class="prompt-line"><span class="symbol error">✗</span><span class="prompt-dim"> 沒做這步的結果：</span></div>
+            <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-green"> AI 的回覆</span></div>
+            <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-red"> +「謝謝您的訊息，我們將盡快回覆」</span></div>
+            <div class="prompt-line"><span class="symbol info"> </span><span class="prompt-dim"> ← 兩個一起出現，超奇怪</span></div>
+        </div>
+    </div>
+    <div class="status-bar"><span>STEP 4 — LINE OA SETTINGS</span><span>ALMOST DONE</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 17 — LINE OA 設定
+     ====================================================== -->
+<section class="slide visible" id="s17">
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">line-oa-settings.sh</span>
+        <span class="terminal-slide-num">17 / 18</span>
+    </div>
+    <div class="two-col">
+        <div class="col">
+            <div class="badge badge-red reveal">STEP 4 · 必做</div>
+            <div class="slide-heading reveal">LINE OA Manager 設定<small>回應模式調整</small></div>
+            <div class="url-label reveal">manager.line.biz</div>
+            <div class="step-list reveal">
+                <div class="step-item"><span class="step-n">01.</span><span class="step-text">進入帳號設定 → <strong>回應設定</strong></span></div>
+                <div class="step-item"><span class="step-n">02.</span><span class="step-text">回應模式：選 <strong class="hl-green">「聊天機器人」</strong></span></div>
+                <div class="step-item"><span class="step-n">03.</span><span class="step-text">Webhook：選 <strong class="hl-green">「啟用」</strong></span></div>
+                <div class="step-item"><span class="step-n">04.</span><span class="step-text">自動回應訊息：選 <strong class="hl-red">「停用」</strong></span></div>
+                <div class="step-item"><span class="step-n">05.</span><span class="step-text">加入好友歡迎訊息：建議停用或改簡單介紹</span></div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="code-block reveal">
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 正確設定結果</span></div>
+                <hr class="divider">
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 回應模式：</span><span class="prompt-green">聊天機器人 ✓</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> Webhook：</span><span class="prompt-green">啟用 ✓</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 自動回應：</span><span class="prompt-red">停用 ✓</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 歡迎訊息：</span><span class="prompt-dim">看個人喜好</span></div>
+            </div>
+            <div class="code-block reveal" style="margin-top:clamp(6px,1vh,10px);border-left-color:var(--green)">
+                <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 設定完後測試</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 加機器人好友</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-dim"> 傳一則訊息</span></div>
+                <div class="prompt-line"><span class="symbol">→</span><span class="prompt-green"> 應只出現 AI 的一則回覆</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar"><span>LINE OA SETTINGS</span><span>STEP 4 COMPLETE ✓</span></div>
+</section>
+
+
+<!-- ======================================================
+     SLIDE 18 — 完成！學習建議
+     ====================================================== -->
+<section class="slide visible" id="s18">
+    <div class="grid-bg"></div>
+    <div class="terminal-bar">
+        <div class="terminal-dots"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+        <span class="terminal-title">mission-complete.sh</span>
+        <span class="terminal-slide-num">18 / 18</span>
+    </div>
+    <div class="content-center" style="position:relative;z-index:2;">
+        <div class="big-check reveal">✓</div>
+        <div class="slide-heading reveal" style="font-size:var(--title-size)">機器人<span style="color:var(--green)">上線了！</span></div>
+
+        <div class="quote-box reveal">
+            <div class="quote-text">
+                「這套系統最強的地方在於它是 <span>『活的』</span>。先把這個架構搭起來，以後你要加什麼功能（例如查庫存、報價單），都只是在這個基礎上 <span>疊積木</span> 而已。」
+            </div>
+        </div>
+
+        <div class="code-block reveal" style="max-width:min(90%,520px)">
+            <div class="prompt-line"><span class="symbol">$</span><span class="prompt-dim"> # 指令對照表（快速參考）</span></div>
+            <hr class="divider">
+            <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple">任務：</span><span class="prompt-dim">XXX  → 新增 Notion 任務</span></div>
+            <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple">報修：</span><span class="prompt-dim">XXX  → 建立維修工單</span></div>
+            <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple">記：  </span><span class="prompt-dim">XXX  → 記錄物流詢價</span></div>
+            <div class="prompt-line"><span class="symbol">→</span><span class="prompt-purple">成交：</span><span class="prompt-dim">XXX  → 記錄成交訂單</span></div>
+        </div>
+        <div class="prompt-line reveal" style="justify-content:center">
+            <span class="symbol">$</span>
+            <span class="prompt-dim">press any key to continue...</span>
+            <span class="cursor"></span>
+        </div>
+    </div>
+    <div class="status-bar"><span>ALL STEPS COMPLETE</span><span>LINEBOT IS LIVE 🚀</span></div>
+</section>
+
+
+<!-- ======================================================
+     JAVASCRIPT — 投影片控制 + 行內編輯
+     ====================================================== */
+<script>
+/* === 投影片控制器 === */
+class SlidePresentation {
+    constructor() {
+        this.slides       = document.querySelectorAll('.slide');
+        this.totalSlides  = this.slides.length;
+        this.currentIdx   = 0;
+        this.isScrolling  = false;
+
+        this.progressBar = document.getElementById('progressBar');
+        this.navDots     = document.getElementById('navDots');
+
+        this.buildNavDots();
+        this.setupIntersectionObserver();
+        this.setupKeyboard();
+        this.setupTouch();
+        this.setupWheel();
+        this.updateProgress(0);
+    }
+
+    /* 建立導覽圓點 */
+    buildNavDots() {
+        this.slides.forEach((_, i) => {
+            const dot = document.createElement('button');
+            dot.className = 'nav-dot' + (i === 0 ? ' active' : '');
+            dot.setAttribute('aria-label', `投影片 ${i + 1}`);
+            dot.addEventListener('click', () => this.goTo(i));
+            this.navDots.appendChild(dot);
+        });
+    }
+
+    /* 用 Intersection Observer 觸發動畫和更新狀態 */
+    setupIntersectionObserver() {
+        const observer = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('visible');
+                    const idx = Array.from(this.slides).indexOf(entry.target);
+                    this.currentIdx = idx;
+                    this.updateProgress(idx);
+                    this.updateDots(idx);
+                }
+            });
+        }, { threshold: 0.4 });
+
+        this.slides.forEach(s => observer.observe(s));
+
+        // 頁面載入後確保視窗內的投影片都觸發動畫
+        const triggerVisible = () => {
+            this.slides.forEach(s => {
+                const rect = s.getBoundingClientRect();
+                if (rect.top < window.innerHeight && rect.bottom > 0) {
+                    s.classList.add('visible');
+                }
+            });
+        };
+        // double rAF 確保瀏覽器完成 layout 再偵測
+        requestAnimationFrame(() => requestAnimationFrame(triggerVisible));
+    }
+
+    goTo(idx) {
+        if (idx < 0 || idx >= this.totalSlides) return;
+        this.slides[idx].scrollIntoView({ behavior: 'smooth' });
+    }
+
+    updateProgress(idx) {
+        const pct = this.totalSlides > 1
+            ? (idx / (this.totalSlides - 1)) * 100
+            : 100;
+        this.progressBar.style.width = pct + '%';
+    }
+
+    updateDots(idx) {
+        document.querySelectorAll('.nav-dot').forEach((d, i) => {
+            d.classList.toggle('active', i === idx);
+        });
+    }
+
+    /* 鍵盤導覽 */
+    setupKeyboard() {
+        document.addEventListener('keydown', e => {
+            if (e.target.getAttribute('contenteditable') === 'true') return;
+            const map = {
+                'ArrowDown':  1, 'ArrowRight': 1, ' ': 1,
+                'PageDown':   1, 'ArrowUp':   -1, 'ArrowLeft': -1,
+                'PageUp':    -1
+            };
+            if (e.key in map) {
+                e.preventDefault();
+                this.goTo(this.currentIdx + map[e.key]);
+            }
+            if (e.key === 'Home') { e.preventDefault(); this.goTo(0); }
+            if (e.key === 'End')  { e.preventDefault(); this.goTo(this.totalSlides - 1); }
+        });
+    }
+
+    /* 觸控滑動 */
+    setupTouch() {
+        let startY = 0, startX = 0;
+        document.addEventListener('touchstart', e => {
+            startY = e.touches[0].clientY;
+            startX = e.touches[0].clientX;
+        }, { passive: true });
+        document.addEventListener('touchend', e => {
+            const dy = startY - e.changedTouches[0].clientY;
+            const dx = startX - e.changedTouches[0].clientX;
+            if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 50) {
+                this.goTo(this.currentIdx + (dy > 0 ? 1 : -1));
+            }
+        }, { passive: true });
+    }
+
+    /* 滑鼠滾輪（節流） */
+    setupWheel() {
+        document.addEventListener('wheel', e => {
+            if (this.isScrolling) return;
+            if (Math.abs(e.deltaY) < 30) return;
+            e.preventDefault();
+            this.isScrolling = true;
+            this.goTo(this.currentIdx + (e.deltaY > 0 ? 1 : -1));
+            setTimeout(() => { this.isScrolling = false; }, 900);
+        }, { passive: false });
+    }
+}
+
+/* === 行內編輯器 === */
+class InlineEditor {
+    constructor() {
+        this.isActive   = false;
+        this.editables  = [];
+        this.storageKey = 'linebot-slide-edits';
+        this.toggle     = document.getElementById('editToggle');
+        this.hotzone    = document.getElementById('editHotzone');
+        this.hideTimeout = null;
+
+        this.setupHotzone();
+        this.setupKeyboard();
+        this.toggle.addEventListener('click', () => this.toggleEditMode());
+        this.loadSaved();
+    }
+
+    /* 左上角熱區懸停顯示按鈕（含 400ms 緩衝期） */
+    setupHotzone() {
+        const show = () => {
+            clearTimeout(this.hideTimeout);
+            this.toggle.classList.add('show');
+        };
+        const hide = () => {
+            this.hideTimeout = setTimeout(() => {
+                if (!this.isActive) this.toggle.classList.remove('show');
+            }, 400);
+        };
+        this.hotzone.addEventListener('mouseenter', show);
+        this.hotzone.addEventListener('mouseleave', hide);
+        this.hotzone.addEventListener('click', () => this.toggleEditMode());
+        this.toggle.addEventListener('mouseenter', show);
+        this.toggle.addEventListener('mouseleave', hide);
+    }
+
+    /* E 鍵快速切換編輯 */
+    setupKeyboard() {
+        document.addEventListener('keydown', e => {
+            if ((e.key === 'e' || e.key === 'E') && !e.target.getAttribute('contenteditable')) {
+                this.toggleEditMode();
+            }
+            /* Ctrl+S 儲存 */
+            if ((e.ctrlKey || e.metaKey) && e.key === 's' && this.isActive) {
+                e.preventDefault();
+                this.save();
+                this.showToast('已儲存 ✓');
+            }
+        });
+    }
+
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        this.toggle.textContent = this.isActive ? '💾 SAVE' : '✏ EDIT';
+        this.toggle.classList.toggle('active', this.isActive);
+
+        if (this.isActive) {
+            this.toggle.classList.add('show');
+            /* 讓所有文字節點可編輯 */
+            this.editables = document.querySelectorAll(
+                '.slide h1, .slide h2, .slide h3, .slide p, ' +
+                '.slide .prompt-text, .slide .prompt-dim, .slide .prompt-green, ' +
+                '.slide .prompt-yellow, .slide .prompt-red, .slide .prompt-blue, ' +
+                '.slide .prompt-purple, .slide .step-text, .slide .account-name, ' +
+                '.slide .account-purpose, .slide .agenda-info h3, .slide .agenda-info p, ' +
+                '.slide .api-name, .slide .api-note, .slide .var-desc, ' +
+                '.slide .quote-text, .slide .slide-heading, .slide .sub'
+            );
+            this.editables.forEach(el => {
+                el.setAttribute('contenteditable', 'true');
+                el.setAttribute('spellcheck', 'false');
+            });
+            this.showToast('編輯模式開啟 — 點擊文字即可修改，Ctrl+S 儲存');
+        } else {
+            this.save();
+            this.editables.forEach(el => el.removeAttribute('contenteditable'));
+            this.showToast('已儲存並退出編輯模式');
+        }
+    }
+
+    save() {
+        const data = {};
+        document.querySelectorAll('[contenteditable="true"]').forEach((el, i) => {
+            data[i] = el.innerHTML;
+        });
+        localStorage.setItem(this.storageKey, JSON.stringify(data));
+    }
+
+    loadSaved() {
+        const saved = localStorage.getItem(this.storageKey);
+        if (!saved) return;
+        try {
+            const data = JSON.parse(saved);
+            const all  = document.querySelectorAll(
+                '.slide h1, .slide h2, .slide h3, .slide p, ' +
+                '.slide .prompt-text, .slide .prompt-dim, .slide .prompt-green, ' +
+                '.slide .prompt-yellow, .slide .prompt-red, .slide .prompt-blue, ' +
+                '.slide .prompt-purple, .slide .step-text, .slide .account-name, ' +
+                '.slide .account-purpose, .slide .agenda-info h3, .slide .agenda-info p, ' +
+                '.slide .api-name, .slide .api-note, .slide .var-desc, ' +
+                '.slide .quote-text, .slide .slide-heading, .slide .sub'
+            );
+            all.forEach((el, i) => {
+                if (data[i] !== undefined) el.innerHTML = data[i];
+            });
+        } catch (e) { /* 忽略損壞的資料 */ }
+    }
+
+    showToast(msg) {
+        let toast = document.getElementById('editToast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'editToast';
+            Object.assign(toast.style, {
+                position:'fixed', bottom:'40px', left:'50%',
+                transform:'translateX(-50%)',
+                background:'var(--bg-panel)', border:'1px solid var(--green)',
+                color:'var(--green)', fontFamily:'var(--font-mono)',
+                fontSize:'clamp(10px,1vw,12px)', padding:'8px 18px',
+                borderRadius:'4px', zIndex:'99999', pointerEvents:'none',
+                opacity:'0', transition:'opacity 0.3s ease',
+                letterSpacing:'0.05em'
+            });
+            document.body.appendChild(toast);
+        }
+        toast.textContent = msg;
+        toast.style.opacity = '1';
+        clearTimeout(toast._timeout);
+        toast._timeout = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+    }
+}
+
+/* 初始化 */
+const presentation = new SlidePresentation();
+const editor       = new InlineEditor();
+</script>
+</body>
+</html>
